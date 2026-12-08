@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Arbeitszeit</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="apple-mobile-web-app-title" content="Arbeitszeit">
+<meta name="theme-color" content="#ff9f0a">
+<style>
+:root{--bg:#f2f2f7;--card:#fff;--text:#1c1c1e;--sub:#6e6e73;--pause:#8e8e93;--end:#1c1c1e;--endt:#fff;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#000;--card:#1c1c1e;--text:#f5f5f7;--sub:#98989d;--end:#f5f5f7;--endt:#1c1c1e;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#000;--card:#1c1c1e;--text:#f5f5f7;--sub:#98989d;--end:#f5f5f7;--endt:#1c1c1e;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+main{max-width:480px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:28px;margin:8px 0 2px}
+.date{color:var(--sub);margin-bottom:18px}
+.card{background:var(--card);border-radius:20px;padding:18px;margin-bottom:14px;border-left:8px solid var(--c)}
+.head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.abbr{font-size:26px;font-weight:800;color:var(--c)}
+.name{color:var(--sub);font-size:14px;text-align:right}
+.status{font-size:14px;color:var(--sub);margin:8px 0 12px;min-height:20px}
+.big{font-size:34px;font-weight:700;font-variant-numeric:tabular-nums;margin:0 0 12px}
+.row{display:flex;gap:10px}
+button{flex:1;border:0;border-radius:14px;padding:16px 8px;font-size:17px;font-weight:700;cursor:pointer;color:#fff;background:var(--c)}
+button.p{background:var(--pause)}
+button.e{background:var(--end);color:var(--endt)}
+.res{display:flex;gap:10px;margin-bottom:12px}
+.res div{flex:1;background:var(--bg);border-radius:14px;padding:12px}
+.res b{display:block;font-size:22px}
+.res span{font-size:13px;color:var(--sub)}
+button.del{flex:none;background:none;color:var(--sub);padding:4px 0;margin-top:6px;font-size:13px;font-weight:500}
+button.del.arm{color:#ff3b30;font-weight:700}
+</style>
+</head>
+<body>
+<main>
+<h1>Arbeitszeit</h1>
+<div class="date" id="date"></div>
+<div id="cards"></div>
+</main>
+<script>
+var JOBS=[{k:"NAS",n:"Assistenz Niklas André Scheffel",c:"#34c759"},{k:"TSK",n:"Assistenz Till Schmidt-Kleen",c:"#ff9f0a"}];
+var S={NAS:{st:"idle"},TSK:{st:"idle"}},rstArm=null;
+try{var a=localStorage.getItem("az_state");if(a)S=JSON.parse(a);}catch(e){}
+function save(){try{localStorage.setItem("az_state",JSON.stringify(S));}catch(e){}}
+function hm(m){var h=Math.floor(m/60),r=m%60;return h?h+" Std "+r+" Min":r+" Min";}
+function clock(t){return new Date(t).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"});}
+function calc(s,now){var pm=(s.pm||0)+(s.st==="paused"?now-s.ps:0);var tot=(s.end||now)-s.start;return{w:Math.max(0,Math.round((tot-pm)/60000)),p:Math.round(pm/60000)};}
+function act(k,what){S[k]=JSON.parse(JSON.stringify(S[k]||{st:"idle"}));var s=S[k],now=Date.now();
+if(what==="abort"){if(rstArm!==k){rstArm=k;render();setTimeout(function(){if(rstArm===k){rstArm=null;render();}},4000);return;}rstArm=null;S[k]={st:"idle"};save();render();return;}
+if(what==="start"){S[k]={st:"run",start:now,pm:0};}
+else if(what==="pause"){s.st="paused";s.ps=now;}
+else if(what==="resume"){s.pm=(s.pm||0)+(now-s.ps);s.st="run";s.ps=null;}
+else if(what==="end"){if(s.st==="paused"){s.pm=(s.pm||0)+(now-s.ps);}s.end=now;s.st="done";}
+else if(what==="reset"){S[k]={st:"idle"};}
+save();render();}
+function render(){var now=Date.now(),h="";
+JOBS.forEach(function(j){var s=S[j.k],r=s.start?calc(s,now):null,body="",stx="Bereit";
+if(s.st==="idle"){body='<div class="row"><button style="--c:'+j.c+'" onclick="act(\''+j.k+'\',\'start\')">Start</button></div>';}
+else if(s.st==="run"||s.st==="paused"){
+stx=(s.st==="run"?"Läuft seit ":"Pause seit ")+clock(s.st==="run"?s.start:s.ps)+(s.st==="paused"?" (Start "+clock(s.start)+")":"");
+body='<div class="big">'+hm(r.w)+'</div><div class="status" style="margin-top:-8px">Pause bisher: '+r.p+' Min</div><div class="row"><button class="p" onclick="act(\''+j.k+'\',\''+(s.st==="run"?"pause":"resume")+'\')">'+(s.st==="run"?"Pause":"Weiter")+'</button><button class="e" onclick="act(\''+j.k+'\',\'end\')">Ende</button></div><button class="del'+(rstArm===j.k?" arm":"")+'" onclick="act(\''+j.k+'\',\'abort\')">'+(rstArm===j.k?"Wirklich zurücksetzen?":"Zurücksetzen (aus Versehen gestartet)")+'</button>';}
+else{stx=clock(s.start)+" – "+clock(s.end)+" Uhr";
+body='<div class="res"><div><b>'+hm(r.w)+'</b><span>gearbeitet</span></div><div><b>'+r.p+' Min</b><span>Pause</span></div></div><div class="row"><button style="--c:'+j.c+'" onclick="act(\''+j.k+'\',\'reset\')">Neu</button></div>';}
+h+='<div class="card" style="--c:'+j.c+'"><div class="head"><span class="abbr">'+j.k+'</span><span class="name">'+j.n+'</span></div><div class="status">'+stx+'</div>'+body+'</div>';});
+document.getElementById("cards").innerHTML=h;
+document.getElementById("date").textContent=new Date().toLocaleDateString("de-DE",{weekday:"long",day:"numeric",month:"long"});}
+if("serviceWorker" in navigator){navigator.serviceWorker.register("sw.js").catch(function(){});}
+render();setInterval(render,20000);function wake(){render();}document.addEventListener("visibilitychange",wake);window.addEventListener("pageshow",wake);
+</script>
+</body>
+</html>
